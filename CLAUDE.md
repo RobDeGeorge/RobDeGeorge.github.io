@@ -15,7 +15,7 @@ is served under that domain at `/<RepoName>/`.
   the CommandCreation repo's project site, served from its `gh-pages` branch, which
   `../_CommandCreation/scripts/deploy-site.sh` force-pushes (landing page + the WebAssembly build).
 - `public/windowspace/index.html` is a build output, not source: a copy of `dist/windowspace.html` from the
-  private Windowspace repo. Change it there, rebuild, and copy it here. That repo has no Pages site of its own.
+  WindowSpace repo. Change it there, rebuild, and copy it here. That repo has no Pages site of its own.
 
 ## Where the OCTAVE wiki comes from (not this repo)
 
