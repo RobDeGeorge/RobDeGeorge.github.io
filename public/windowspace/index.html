@@ -816,17 +816,24 @@ async function start() {
   const sentKeys = new Set();
   const sentButtons = new Set();
   const slotOf = (id) => { for (const [slot, win] of windows) if (win.app === id) return slot; return -1; };
+  const nameOf = (m) => (m.title || 'App') + (m.on ? ` on ${m.on}` : '');
   const isApp = (slot) => windows.get(slot)?.app !== undefined;
   const areaOf = (slot) => { const [w, h] = sizeOf(slot); return w * h; };
 
-  const poses = () => { try { return JSON.parse(localStorage.getItem('poses')) ?? {}; } catch { return {}; } };
+  /** Where windows hung, by a name that lasts as long as the window does. The newest are last. */
+  const poses = () => { try { return Object.entries(JSON.parse(localStorage.getItem('places')) ?? {}); } catch { return []; } };
   const pose = () => new Float32Array(memory.buffer, engine.pose_ptr(), 13);
   /** Remember where windows hang, so a reload puts them back. */
+  let savedPoses = '';
   function savePoses() {
-    if (!session) return;
-    const kept = {};
-    for (const [slot, win] of windows) if (win.app !== undefined) { engine.save_pose(slot); kept[win.app] = Array.from(pose()); }
-    try { localStorage.setItem('poses', JSON.stringify({ session, kept })); } catch { /* private mode */ }
+    const here = [];
+    for (const [slot, win] of windows) if (win.app !== undefined) { engine.save_pose(slot); here.push([win.key, Array.from(pose())]); }
+    if (!here.length || JSON.stringify(here) === savedPoses) return;
+    savedPoses = JSON.stringify(here);
+    // Those of a computer that is away for now are kept too.
+    const names = new Set(here.map(([key]) => key));
+    const kept = [...poses().filter(([key]) => !names.has(key)), ...here].slice(-200);
+    try { localStorage.setItem('places', JSON.stringify(Object.fromEntries(kept))); } catch { /* private mode */ }
   }
 
   const hosted = {
@@ -844,11 +851,11 @@ async function start() {
       if (welcome >= 0) { engine.close_window(welcome); welcome = -1; }
       const slot = engine.add_window(m.w / m.h);
       if (slot < 0) { host.send({ t: 'close', id: m.id }); toast('The space is full, so the app was asked to close.'); return; }
-      windows.set(slot, { name: m.title || 'App', app: m.id, size: [m.w, m.h] });
-      const old = poses();
+      windows.set(slot, { name: nameOf(m), app: m.id, key: m.key, on: m.on, size: [m.w, m.h] });
+      const old = m.old && poses().find(([key]) => key === m.key);
       const parent = m.parent === null ? -1 : slotOf(m.parent);
-      if (returning && old.session === session && old.kept[m.id]) {
-        pose().set(old.kept[m.id]);
+      if (old) {
+        pose().set(old[1]);
         engine.load_pose(slot);
       } else if (parent >= 0) {
         // A dialog: as finely drawn as the window it belongs to, and just in front of it.
@@ -856,11 +863,11 @@ async function start() {
         engine.resize(slot, Math.sqrt((areaOf(parent) / (over[0] * over[1])) * m.w * m.h / goalArea(slot)));
         engine.place_before(slot, parent);
       } else engine.resize(slot, Math.sqrt((m.w * m.h) / NEW));
-      if (!returning && !looking) use(slot);
+      if (!m.old && !looking) use(slot);
     },
     title(m) {
       const win = windows.get(slotOf(m.id));
-      if (win && m.title) { win.name = m.title; if (selected === slotOf(m.id)) $('strip-name').textContent = win.name; }
+      if (win && m.title) { win.name = nameOf({ ...m, on: win.on }); if (selected === slotOf(m.id)) $('strip-name').textContent = win.name; }
     },
     size(m) {
       const slot = slotOf(m.id);
