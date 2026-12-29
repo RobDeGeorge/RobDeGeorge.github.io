@@ -14,6 +14,8 @@ is served under that domain at `/<RepoName>/`.
 - `public/commandcreation/index.html` redirects `/commandcreation/` to `/CommandCreation/`. That is
   the CommandCreation repo's project site, served from its `gh-pages` branch, which
   `../_CommandCreation/scripts/deploy-site.sh` force-pushes (landing page + the WebAssembly build).
+- `public/perihelion/index.html` redirects `/perihelion/` to `/Perihelion/`, the Perihelion repo's project site. That repo's
+  `website.yml` workflow builds it from `web/` and pushes it to its `gh-pages` branch.
 - `public/windowspace/index.html` and `windowspace.py` are build output, not source: copies of `dist/windowspace.html` and `dist/windowspace.py` from the
   WindowSpace repo. Change it there, rebuild, and copy it here. That repo has no Pages site of its own.
 
