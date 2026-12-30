@@ -906,6 +906,8 @@ async function start() {
     },
     apps(m) { apps = m.apps; drawApps(); },
     say(m) { toast(m.text); },
+    /** Text copied in an app goes to the clipboard outside the space too. */
+    copied(m) { navigator.clipboard?.writeText(m.text).then(() => { outside = m.text; unwritten = false; }, () => { unwritten = true; }); },
     refused() {
       // The public page still works without the program.
       if (!host.own) { toast('The program on this computer has a new key. Open the link it printed to connect again.'); return; }
@@ -947,7 +949,21 @@ async function start() {
     pointed = slot;
     host.send({ t: 'point', id: windows.get(slot).app, u: u + 0.5, v: 0.5 - v });
   }
-  function releaseKeys() { for (const code of sentKeys) host.send({ t: 'key', code, down: false }); sentKeys.clear(); }
+  // The text that is on the clipboard outside, as far as is known, and whether something from the space could not be put there.
+  let outside, unwritten = false;
+  /** The key that pastes, held back until the browser has told what was copied outside. */
+  let pasting = null;
+  function letPaste() { const code = pasting; pasting = null; if (code && sentKeys.has(code)) host.send({ t: 'key', code, down: true }); }
+  addEventListener('paste', (e) => {
+    if (!pasting) return;
+    e.preventDefault();
+    const text = e.clipboardData.getData('text/plain');
+    // Old text from outside must not replace what was copied in the space since.
+    if (text && text !== outside && !(outside === undefined && unwritten)) host.send({ t: 'copied', text });
+    if (text) outside = text;
+    letPaste();
+  });
+  function releaseKeys() { pasting = null; for (const code of sentKeys) host.send({ t: 'key', code, down: false }); sentKeys.clear(); }
   function releaseButtons() { for (const button of sentButtons) host.send({ t: 'button', button, down: false }); sentButtons.clear(); pressed = -1; }
 
   // The list of apps
@@ -1437,6 +1453,13 @@ async function start() {
         return;
       }
       if (using >= 0 && !looking) {
+        letPaste();
+        if (!e.repeat && (((e.ctrlKey || e.metaKey) && e.code === 'KeyV') || (e.shiftKey && e.code === 'Insert'))) {
+          sentKeys.add(e.code);
+          pasting = e.code;
+          setTimeout(letPaste, 60); // in case it has nothing to paste
+          return; // so that the browser pastes
+        }
         e.preventDefault();
         if (!e.repeat) { sentKeys.add(e.code); host.send({ t: 'key', code: e.code, down: true }); }
         return;
@@ -1475,7 +1498,7 @@ async function start() {
       else select(-1);
     }
   });
-  addEventListener('keyup', (e) => { if (host && e.key === 'Alt' && !looking && !press) engine.set_hover(-1); if (sentKeys.delete(e.code)) { e.preventDefault(); host.send({ t: 'key', code: e.code, down: false }); } held.delete(e.code); updateWalk(); });
+  addEventListener('keyup', (e) => { letPaste(); if (host && e.key === 'Alt' && !looking && !press) engine.set_hover(-1); if (sentKeys.delete(e.code)) { e.preventDefault(); host.send({ t: 'key', code: e.code, down: false }); } held.delete(e.code); updateWalk(); });
   addEventListener('blur', () => { if (host) { releaseKeys(); releaseButtons(); pointApp(-1); } held.clear(); updateWalk(); cursor = null; if (hold) letHoldGo(); });
 
   // ---- Frame loop ----
